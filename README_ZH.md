@@ -18,6 +18,15 @@ podman cp polystrata-backend:/. \
 podman rm polystrata-backend
 ```
 
+LocalAI 以自己的用户身份（默认 uid 10001）跑后端，模型启动时会往 `app/terminal/` 写运行配置。`podman cp` 解出来的文件属主是 root，所以要交出去：
+
+```sh
+podman exec -u 0 localai chown -R localai:localai /backends/polystrata
+podman exec -u 0 localai chmod -R a+rX /backends/polystrata
+```
+
+不做这一步，加载模型会停在 `PermissionError: '/backends/polystrata/app/terminal/strata-<模型名>.json.tmp'`。LocalAI 不是以 10001 运行时，把 uid 和 gid 换成它实际的。
+
 ## 使用
 
 跑在 PolyStrata 上的模型要写家族和量化档，并指向放 GGUF 文件的目录：
@@ -97,7 +106,7 @@ POLYSTRATA_PBS=/path/to/cpython.tar.gz \
 ./build.sh
 ```
 
-`build.sh` 按这几个路径拼出构建上下文再出镜像。加 `--load` 还会顺手解包到 LocalAI 的后端卷。
+`build.sh` 按这几个路径拼出构建上下文再出镜像。加 `--load` 还会顺手解包到 LocalAI 的后端卷，落在 `polystrata.new`；换上去是另一步，上面那条属主修正同样适用。
 
 CPython 压缩包用的是 PolyStrata 发布版自带 Terminal 包所用的那个独立构建，SHA-256 钉在 `Dockerfile` 里。
 

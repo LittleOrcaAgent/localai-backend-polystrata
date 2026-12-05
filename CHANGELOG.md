@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-05
+
+### Fixed
+
+- The README now gives the ownership step an unpacked backend needs. LocalAI writes a run config into `app/terminal/` as its own user, and a backend unpacked with `podman cp` is owned by root, so a model load stopped with a `PermissionError`.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

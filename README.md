@@ -18,6 +18,15 @@ podman cp polystrata-backend:/. \
 podman rm polystrata-backend
 ```
 
+LocalAI runs backends as its own user (uid 10001 by default), and it writes a run config into `app/terminal/` while a model starts. `podman cp` leaves the files owned by root, so hand them over:
+
+```sh
+podman exec -u 0 localai chown -R localai:localai /backends/polystrata
+podman exec -u 0 localai chmod -R a+rX /backends/polystrata
+```
+
+Without this a model load stops with `PermissionError: '/backends/polystrata/app/terminal/strata-<model>.json.tmp'`. Replace the uid and gid with the ones LocalAI runs as, when it is not 10001.
+
 ## Use it
 
 A model that runs on PolyStrata names the family and the size, and points at the folder holding the GGUF files:
@@ -97,7 +106,7 @@ POLYSTRATA_PBS=/path/to/cpython.tar.gz \
 ./build.sh
 ```
 
-`build.sh` assembles the build context from those roots and builds the image. `--load` also unpacks it into the LocalAI backend volume.
+`build.sh` assembles the build context from those roots and builds the image. `--load` also unpacks it into the LocalAI backend volume, staged as `polystrata.new`; swapping it in is a separate step, and the ownership fix above applies there too.
 
 The CPython archive is the standalone build the PolyStrata release's own Terminal package uses; `Dockerfile` pins its SHA-256.
 
