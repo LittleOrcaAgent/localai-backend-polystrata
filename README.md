@@ -32,35 +32,33 @@ Without this a model load stops with `PermissionError: '/backends/polystrata/app
 A model that runs on PolyStrata names the family and the size, and points at the folder holding the GGUF files:
 
 ```yaml
-name: inkling-2-mini
+name: qwen4-35b-a3b
 backend: polystrata
-load_timeout: 30m
+load_timeout: 40m
 options:
-  - family:inkling
-  - size:UD-Q2_K_XL
-  - context:64000
-  - kv:fp8
+  - context:16384
   - vision:yes
   - gpu:0
-  - inkling_small_card:off
   - data_dir:/models/polystrata-data
 parameters:
-  model: inkling/Inkling-2-Mini-UD-Q2_K_XL.gguf
+  model: Qwen4-35B-A3B-GGUF/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf
 template:
   chat_message: '{{.Content}}'
   use_tokenizer_template: false
 ```
 
-`family` and `size` name the model; `terminal/setup.py --help` in the PolyStrata source lists all of them. `data_dir` is where PolyStrata keeps the packs it prepares, and it must be writable.
+`parameters.model` is the model file. A single GGUF, the first shard of a split one, or the folder holding them all work alike: the backend takes the file's folder and lets PolyStrata read the GGUF header, which is how it finds the model without a name it would have to recognise. Shards beside the file are picked up together.
 
-The model's folder is the parent of `parameters.model`, so a picture encoder placed beside the GGUF files is found without further configuration.
+`data_dir` is where PolyStrata keeps what it prepares, and it must be writable.
+
+A picture encoder placed in that folder is found without further configuration when it carries the name PolyStrata expects: `mmproj-BF16.gguf` for Qwen4, `mmproj-F16.gguf` for Inkling 2 Mini.
 
 ### Options this backend reads
 
 | Option | Meaning |
 | --- | --- |
-| `family` | the model family |
-| `size` | the quantization |
+| `family` | the model family, when you want to pin it |
+| `size` | the quantization, when you want to pin it |
 | `context` | the context window |
 | `kv` | the KV cache type: `fp8`, `int8`, `q8_0`, `q4_0`, `k8v4` |
 | `vision` | `yes`, `no`, `gpu` or `cpu` |
@@ -68,9 +66,16 @@ The model's folder is the parent of `parameters.model`, so a picture encoder pla
 | `inkling_small_card` | `on` or `off` for Inkling 2 Mini |
 | `data_dir` | where prepared packs and run configs live |
 | `vision_tokens` | the most tokens one picture becomes |
+| `mtp` | `on` or `off`: the model's embedded draft layer |
+| `basinkv` | `on`: sparse KV offload, on the families that support it |
+| `vram_reserve_mib` | VRAM kept free beside the expert cache |
+| `drafter` | `mtp`, `dflash2` or `dfly2` |
+| `parallel` | requests served at once |
 | `app` | the PolyStrata tree, when it is not beside the binary |
 | `python` | the interpreter, when it is not the bundled one |
-| `model_path` | the GGUF folder, when `parameters.model` does not name it |
+| `model_path` | the model folder, when `parameters.model` does not name it |
+
+`family` and `size` are optional: leave them out and the GGUF header decides. Set them and PolyStrata checks the pair against that header, stopping with a clear message when they disagree.
 
 ### LocalAI fields this backend reads
 

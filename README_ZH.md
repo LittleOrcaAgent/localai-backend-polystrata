@@ -32,35 +32,33 @@ podman exec -u 0 localai chmod -R a+rX /backends/polystrata
 跑在 PolyStrata 上的模型要写家族和量化档，并指向放 GGUF 文件的目录：
 
 ```yaml
-name: inkling-2-mini
+name: qwen4-35b-a3b
 backend: polystrata
-load_timeout: 30m
+load_timeout: 40m
 options:
-  - family:inkling
-  - size:UD-Q2_K_XL
-  - context:64000
-  - kv:fp8
+  - context:16384
   - vision:yes
   - gpu:0
-  - inkling_small_card:off
   - data_dir:/models/polystrata-data
 parameters:
-  model: inkling/Inkling-2-Mini-UD-Q2_K_XL.gguf
+  model: Qwen4-35B-A3B-GGUF/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf
 template:
   chat_message: '{{.Content}}'
   use_tokenizer_template: false
 ```
 
-`family` 与 `size` 指定模型，完整列表见 PolyStrata 源码里 `terminal/setup.py --help`。`data_dir` 是 PolyStrata 存放预处理包的目录，必须可写。
+`parameters.model` 就是模型文件。单个 GGUF、分片里的第一片、或者装着全部分片的目录，三种写法都一样：后端取文件所在的目录，让 PolyStrata 去读 GGUF 头部，这样它不需要认识模型名。同目录下的分片会被一起收进来。
 
-模型目录就是 `parameters.model` 的父目录，所以放在 GGUF 旁边的图片编码器不用额外配置就能认到。
+`data_dir` 是 PolyStrata 存放预处理产物的目录，必须可写。
+
+放在该目录下、名字是 PolyStrata 期望的那个图片编码器，不用额外配置就能认到：Qwen4 是 `mmproj-BF16.gguf`，Inkling 2 Mini 是 `mmproj-F16.gguf`。
 
 ### 本后端读取的 options
 
 | option | 含义 |
 | --- | --- |
-| `family` | 模型家族 |
-| `size` | 量化档 |
+| `family` | 模型家族，想钉死时用 |
+| `size` | 量化档，想钉死时用 |
 | `context` | 上下文窗口 |
 | `kv` | KV 缓存类型：`fp8`、`int8`、`q8_0`、`q4_0`、`k8v4` |
 | `vision` | `yes`、`no`、`gpu` 或 `cpu` |
@@ -68,9 +66,16 @@ template:
 | `inkling_small_card` | Inkling 2 Mini 的 `on` / `off` |
 | `data_dir` | 预处理包与运行配置的位置 |
 | `vision_tokens` | 单张图片最多转成多少 token |
+| `mtp` | `on` / `off`：模型自带的草稿层 |
+| `basinkv` | `on`：稀疏 KV 卸载，只在支持的家族上生效 |
+| `vram_reserve_mib` | 专家缓存旁边留出的显存 |
+| `drafter` | `mtp`、`dflash2` 或 `dfly2` |
+| `parallel` | 同时服务的请求数 |
 | `app` | PolyStrata 源码树，不在二进制旁边时用 |
 | `python` | 解释器，不用自带那个时用 |
-| `model_path` | GGUF 目录，`parameters.model` 没指定时用 |
+| `model_path` | 模型目录，`parameters.model` 没指定时用 |
+
+`family` 与 `size` 可以不写：不写就由 GGUF 头部决定。写了 PolyStrata 会拿这对值去核对头部，对不上就明确报错停下。
 
 ### 本后端读取的 LocalAI 字段
 

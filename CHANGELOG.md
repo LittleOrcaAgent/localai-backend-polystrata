@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
+### Added
+
+- PolyStrata 0.2.20-poly.10, with Qwen4-35B-A3B among the models it runs.
+- `mtp`, `basinkv`, `vram_reserve_mib`, `drafter` and `parallel` reach PolyStrata's setup.
+- `limit_mm_per_prompt`, `rope_scaling` and `rope_freq_scale` are read from LocalAI's model fields.
+
+### Changed
+
+- `parameters.model` alone is enough: a single GGUF, the first shard of a split one or the folder holding them all are treated alike, and PolyStrata reads the GGUF header to find the model instead of matching a file name. `family` and `size` become optional pins that PolyStrata checks against that header.
+- `load_timeout` replaces the backend's own ready timeout, so reported load progress extends LocalAI's budget.
+
+### Fixed
+
+- Thinking text no longer arrives empty when LocalAI asks for a stream: reasoning reaches the client and empty chunks are dropped.
+- Pictures reach PolyStrata's encoder: LocalAI hands back bare base64, which now gets its data URL back before it is forwarded.
+
 ## [0.1.1] - 2026-12-05
 
 ### Fixed
