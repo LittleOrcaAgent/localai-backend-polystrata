@@ -102,14 +102,28 @@ func setupArgs(cfg *config, port int, key string) ([]string, error) {
 		"--no-browser",
 		"--yes",
 	}
-	if dir := ggufDir(cfg.modelDir); dir != "" {
-		args = append(args, "--gguf-dir", dir)
+	// Always --custom-gguf, always a folder: setup.py's resolve_custom_gguf takes a
+	// single .gguf as that file alone but a folder as every shard of the one model
+	// in it, so the folder is what makes sharded models load whole. Its name never
+	// has to match anything, which --gguf-dir would require.
+	custom := ggufDir(cfg.modelDir)
+	if custom != "" {
+		args = append(args, "--custom-gguf", custom)
 	}
-	if cfg.family != "" {
-		args = append(args, "--family", cfg.family)
-	}
-	if cfg.model != "" {
-		args = append(args, "--model", cfg.model)
+	// --family and --model do not go on the --custom-gguf path: setup.py reads both
+	// out of the GGUF header, and for a quantization its table does not list it
+	// invents the name (setup.py:13113), so a configured value could only mismatch
+	// and be refused. They stay as the fallback for a model named by options alone.
+	if custom == "" {
+		if cfg.family != "" {
+			args = append(args, "--family", cfg.family)
+		}
+		if cfg.model != "" {
+			args = append(args, "--model", cfg.model)
+		}
+	} else if cfg.family != "" || cfg.model != "" {
+		logf("options family/size are ignored with parameters.model: " +
+			"PolyStrata reads them from the GGUF header")
 	}
 	if cfg.context > 0 {
 		args = append(args, "--context", strconv.Itoa(cfg.context))
@@ -129,23 +143,49 @@ func setupArgs(cfg *config, port int, key string) ([]string, error) {
 	if cfg.visionTokens > 0 {
 		args = append(args, "--vision-tokens", strconv.Itoa(cfg.visionTokens))
 	}
+	if cfg.mmproj != "" {
+		logf("LocalAI's mmproj %q is not passed on: setup.py takes no --mmproj and "+
+			"finds the reader by its family's pinned name in the model folder", cfg.mmproj)
+	}
 	if cfg.ropeScaling != "" {
 		args = append(args, "--rope-scaling", cfg.ropeScaling)
 	}
 	if cfg.ropeScale > 0 {
 		args = append(args, "--rope-scale", strconv.FormatFloat(cfg.ropeScale, 'f', -1, 32))
 	}
+	if cfg.mtp != "" {
+		args = append(args, "--mtp", cfg.mtp)
+	}
+	if cfg.basinKV {
+		args = append(args, "--basinkv")
+	}
+	if cfg.vramReserve > 0 {
+		args = append(args, "--vram-reserve-mib", strconv.Itoa(cfg.vramReserve))
+	}
+	if cfg.drafter != "" {
+		args = append(args, "--drafter", cfg.drafter)
+	}
+	if cfg.parallel > 0 {
+		args = append(args, "--parallel", strconv.Itoa(cfg.parallel))
+	}
 	return args, nil
 }
 
-// ggufDir is the folder --gguf-dir takes: setup.py reads it as a directory
-// and names the shards inside it, so a single .gguf file becomes its parent.
+// ggufDir is the folder --custom-gguf takes: a .gguf file, a model's first shard
+// or a folder all become the folder that holds the model's shards. The suffix
+// decides, so this holds before the file is on disk and needs no stat.
 func ggufDir(modelDir string) string {
+	modelDir = strings.TrimSpace(modelDir)
 	if modelDir == "" {
 		return ""
 	}
-	info, err := os.Stat(modelDir)
-	if err == nil && !info.IsDir() {
+	if info, err := os.Stat(modelDir); err == nil {
+		if info.IsDir() {
+			return modelDir
+		}
+		return filepath.Dir(modelDir)
+	}
+	if strings.EqualFold(filepath.Ext(modelDir), ".gguf") {
 		return filepath.Dir(modelDir)
 	}
 	return modelDir
@@ -247,7 +287,7 @@ func (p *process) postJSON(ctx context.Context, path string, body []byte, out an
 }
 
 // postStream reads the server's server-sent events and calls emit per chunk.
-func (p *process) postStream(ctx context.Context, path string, body []byte, emit func(*completion) error) error {
+func (p *process) postStream(ctx context.Context, path string, body []byte, emit func(*completion) error, final func(*completion) error) error {
 	p.mu.Lock()
 	p.busyFlag = true
 	p.mu.Unlock()
@@ -274,6 +314,7 @@ func (p *process) postStream(ctx context.Context, path string, body []byte, emit
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	var last *completion
 	for scanner.Scan() {
 		line := scanner.Text()
 		if !strings.HasPrefix(line, "data:") {
@@ -287,11 +328,23 @@ func (p *process) postStream(ctx context.Context, path string, body []byte, emit
 		if err := json.Unmarshal([]byte(payload), &c); err != nil {
 			continue
 		}
+		// The counts-only chunk carries no text, so it goes to final instead of
+		// emit: as a normal chunk it would reach the client as an empty delta.
+		if c.hasUsage() && len(c.Choices) == 0 {
+			last = &c
+			continue
+		}
 		if err := emit(&c); err != nil {
 			return err
 		}
 	}
-	return scanner.Err()
+	if err := scanner.Err(); err != nil {
+		return err
+	}
+	if last != nil && final != nil {
+		return final(last)
+	}
+	return nil
 }
 
 func (p *process) request(ctx context.Context, path string, body []byte) (*http.Request, error) {

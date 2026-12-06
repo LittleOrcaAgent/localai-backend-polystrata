@@ -33,6 +33,15 @@ type config struct {
 	// ropeScaling is none, linear or yarn; ropeScale is the extension factor.
 	ropeScaling string
 	ropeScale   float64
+	// mtp, drafter, parallel and vramReserve are the qwen4-era switches; basinkv
+	// is a flag of its own.
+	mtp         string
+	basinKV     bool
+	vramReserve int
+	drafter     string
+	parallel    int
+	// mmproj is LocalAI's image reader for this model; see mmprojNote.
+	mmproj string
 	// limitImages is how many pictures one request may carry: 0 or less is no limit.
 	limitImages int
 	// port is where the PolyStrata server listens on the loopback.
@@ -67,12 +76,46 @@ func (c *config) validate() error {
 		return errors.New("polystrata: the model option must name a folder of GGUF files or a .gguf file")
 	}
 	if c.dataDir == "" {
-		c.dataDir = c.app + "/PolyStrata-data"
+		candidate := filepath.Join(defaultDataRoot(), "polystrata-data")
+		if writableDir(candidate) {
+			c.dataDir = candidate
+		} else {
+			// The app tree is replaced whole on an image upgrade, so this place
+			// loses the prepared packs; it is only the last resort.
+			c.dataDir = c.app + "/PolyStrata-data"
+			logf("data_dir %s is not writable; falling back to %s, which an image upgrade replaces",
+				candidate, c.dataDir)
+		}
 	}
 	if c.port == 0 {
 		c.port = 0
 	}
 	return nil
+}
+
+// defaultDataRoot is where LocalAI keeps its data: LOCALAI_DATA_PATH when set,
+// else its own default, basepath/data with basepath / in the container.
+func defaultDataRoot() string {
+	if root := strings.TrimSpace(os.Getenv("LOCALAI_DATA_PATH")); root != "" {
+		return root
+	}
+	return "/data"
+}
+
+// writableDir reports whether the folder can be written: it makes it, and that
+// is the same permission check a write would do.
+func writableDir(dir string) bool {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false
+	}
+	probe, err := os.CreateTemp(dir, ".write-probe-")
+	if err != nil {
+		return false
+	}
+	name := probe.Name()
+	probe.Close()
+	os.Remove(name)
+	return true
 }
 
 // defaultPython is the interpreter that runs setup.py: the one this backend
@@ -107,6 +150,27 @@ func optionValue(options []string, keys ...string) string {
 	return ""
 }
 
+// boolOption reads a switch that may be written with or without a value:
+// "basinkv", "basinkv:on" and "basinkv:true" are all true.
+func boolOption(options []string, key string) bool {
+	for _, o := range options {
+		k, v, ok := strings.Cut(o, ":")
+		if !ok {
+			k, v, ok = strings.Cut(o, "=")
+		}
+		if !strings.EqualFold(strings.TrimSpace(k), key) {
+			continue
+		}
+		if !ok || strings.TrimSpace(v) == "" {
+			return true
+		}
+		if b, ok := parseBool(v); ok {
+			return b
+		}
+	}
+	return false
+}
+
 func intOption(options []string, keys ...string) int {
 	if v := optionValue(options, keys...); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
@@ -138,6 +202,12 @@ func loadConfig(opts *pb.ModelOptions) (*config, error) {
 		limitImages:  int(opts.GetLimitImagePerPrompt()),
 		ropeScaling:  strings.TrimSpace(opts.GetRopeScaling()),
 		ropeScale:    float64(opts.GetRopeFreqScale()),
+		mtp:          strings.ToLower(optionValue(options, "mtp")),
+		basinKV:      boolOption(options, "basinkv"),
+		vramReserve:  intOption(options, "vram_reserve_mib"),
+		drafter:      strings.ToLower(optionValue(options, "drafter")),
+		parallel:     intOption(options, "parallel"),
+		mmproj:       strings.TrimSpace(opts.GetMMProj()),
 	}
 	if c.modelDir == "" {
 		// LocalAI's own fields name the files when the options do not.

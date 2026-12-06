@@ -42,6 +42,10 @@ done
 trap 'echo "context: $ctx"' EXIT
 
 echo "context: $ctx"
+# The app tree is rebuilt from scratch every run: cp -a into a folder that is
+# already there nests the source inside it (app/terminal/terminal), which leaves
+# the previous build's tree at the top level and ships the wrong one.
+rm -rf "$ctx/app"
 mkdir -p "$ctx/pbs" "$ctx/app"
 
 cp "$pbs" "$ctx/pbs/cpython.tar.gz"

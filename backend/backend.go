@@ -154,6 +154,10 @@ func (b *Backend) PredictStream(opts *pb.PredictOptions, srv grpc.ServerStreamin
 			return nil
 		}
 		return srv.Send(c.reply())
+	}, func(u *completion) error {
+		// The token counts go out last: LocalAI keeps the usage of the last
+		// Reply it saw, so an earlier one would be overwritten with zeros.
+		return srv.Send(u.usage())
 	})
 }
 
@@ -238,6 +242,22 @@ func (c *completion) empty() bool {
 	return content == "" && reasoning == "" && len(calls) == 0
 }
 
+// hasUsage reports the trailing counts-only chunk PolyStrata sends when the
+// request asked for stream_options.include_usage.
+func (c *completion) hasUsage() bool {
+	return c.Usage.PromptTokens > 0 || c.Usage.CompletionTokens > 0
+}
+
+// usage is the counts-only Reply for that chunk. LocalAI copies PromptTokens
+// and Tokens off every Reply it receives and keeps the last, so these values
+// have to come last on the stream and carry the totals.
+func (c *completion) usage() *pb.Reply {
+	return &pb.Reply{
+		Tokens:       int32(c.Usage.CompletionTokens),
+		PromptTokens: int32(c.Usage.PromptTokens),
+	}
+}
+
 func (c *completion) reply() *pb.Reply {
 	content, reasoning, calls := c.parts()
 	r := &pb.Reply{
@@ -272,6 +292,11 @@ func (c *completion) reply() *pb.Reply {
 // the messages reach here as they are.
 func requestBody(opts *pb.PredictOptions, stream bool, limitImages int) ([]byte, error) {
 	body := map[string]any{"stream": stream}
+	if stream {
+		// PolyStrata sends the token counts only when this is asked for, as one
+		// last chunk with no choices; LocalAI reads them from the final Reply.
+		body["stream_options"] = map[string]any{"include_usage": true}
+	}
 
 	images := imageParts(limitPictures(opts.GetImages(), limitImages))
 	if msgs := opts.GetMessages(); len(msgs) > 0 {
