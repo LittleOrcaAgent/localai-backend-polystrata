@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The image builds on PolyStrata 0.2.20-poly.13. `--kv nvfp4` is accepted for Qwen4 without a local patch: the release takes it in `setup.py` and gates it on an NVIDIA card from Ampere on. The engine adds `--dmtp` and multi-segment `--batch` windows.
+
 ### Fixed
 
 - A picture LocalAI hands over as bare base64 no longer depends on its first byte: JPEG payloads start with `/9j/`, which the old path test read as an absolute file path, so they reached PolyStrata unprefixed and it answered 400.
