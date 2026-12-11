@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	pb "polystrata-backend/pb"
@@ -612,6 +613,90 @@ func TestNoSwitchesAddNoFlag(t *testing.T) {
 			t.Fatalf("%s must not be sent when it was not configured: %v", flag, args)
 		}
 	}
+}
+
+func TestTuningOptionsReachSetup(t *testing.T) {
+	cases := map[string][2]string{
+		"draft_vocab":                   {"--draft-vocab", "cjk"},
+		"kv_streaming":                  {"--kv-streaming", "on"},
+		"resident_budget_gib":           {"--resident-budget-gib", "12"},
+		"low_ram":                       {"--low-ram", "resident"},
+		"gpus":                          {"--gpus", "0,1"},
+		"gpu_roles":                     {"--gpu-roles", "1=main,0=helper"},
+		"layer_split":                   {"--layer-split", "18"},
+		"replicas":                      {"--replicas", "2"},
+		"experimental_speed_projection": {"--experimental-speed-projection", "on"},
+		"basinkv_resident":              {"--basinkv-resident", "2048"},
+		"basinkv_cap":                   {"--basinkv-cap", "16"},
+		"basinkv_index":                 {"--basinkv-index", "sphere"},
+		"basinkv_kv_quant":              {"--basinkv-kv-quant", "wht_int4"},
+		"basinkv_alpha":                 {"--basinkv-alpha", "0.25"},
+		"basinkv_beta":                  {"--basinkv-beta", "0"},
+	}
+	for option, want := range cases {
+		cfg := &config{app: "/x", python: "/x/python3", modelDir: "/models", dataDir: "/data",
+			passthrough: tuningPassthrough([]string{option + ":" + want[1]})}
+		args, _ := setupArgs(cfg, 8080, "key")
+		if !hasPair(args, want[0], want[1]) {
+			t.Fatalf("%s:%s must reach setup.py as %s %s: %v", option, want[1], want[0], want[1], args)
+		}
+	}
+}
+
+func TestTuningFlagsWithoutValues(t *testing.T) {
+	for _, option := range []string{"replica_profile", "no_remote_expert_opt"} {
+		flag := "--" + strings.ReplaceAll(option, "_", "-")
+		cfg := &config{app: "/x", python: "/x/python3", modelDir: "/models", dataDir: "/data",
+			passthrough: tuningPassthrough([]string{option + ":on"})}
+		args, _ := setupArgs(cfg, 8080, "key")
+		if !hasFlag(args, flag) {
+			t.Fatalf("%s must reach setup.py as %s: %v", option, flag, args)
+		}
+	}
+}
+
+func TestWarmStartTakesAnOptionalValue(t *testing.T) {
+	bare := &config{app: "/x", python: "/x/python3", modelDir: "/models", dataDir: "/data",
+		passthrough: tuningPassthrough([]string{"warm_start:on"})}
+	args, _ := setupArgs(bare, 8080, "key")
+	if !hasFlag(args, "--warm-start") {
+		t.Fatalf("warm_start:on must ask for the bare switch: %v", args)
+	}
+	withFile := &config{app: "/x", python: "/x/python3", modelDir: "/models", dataDir: "/data",
+		passthrough: tuningPassthrough([]string{"warm_start:/data/prompt.json"})}
+	args, _ = setupArgs(withFile, 8080, "key")
+	if !hasPair(args, "--warm-start", "/data/prompt.json") {
+		t.Fatalf("a warm_start path must be passed on: %v", args)
+	}
+}
+
+func TestNoTuningOptionsNoFlags(t *testing.T) {
+	cfg := &config{app: "/x", python: "/x/python3", modelDir: "/models", dataDir: "/data"}
+	args, _ := setupArgs(cfg, 8080, "key")
+	for _, a := range args {
+		if strings.HasPrefix(a, "--draft-vocab") || strings.HasPrefix(a, "--basinkv-") ||
+			a == "--gpus" || a == "--warm-start" {
+			t.Fatalf("no option named must add no tuning flag: %v", args)
+		}
+	}
+}
+
+func hasFlag(args []string, flag string) bool {
+	for _, a := range args {
+		if a == flag {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPair(args []string, flag, value string) bool {
+	for i, a := range args {
+		if a == flag && i+1 < len(args) && args[i+1] == value {
+			return true
+		}
+	}
+	return false
 }
 
 func TestBasinkvOptionForms(t *testing.T) {

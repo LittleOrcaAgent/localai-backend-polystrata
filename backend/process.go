@@ -168,6 +168,15 @@ func setupArgs(cfg *config, port int, key string) ([]string, error) {
 	if cfg.parallel > 0 {
 		args = append(args, "--parallel", strconv.Itoa(cfg.parallel))
 	}
+	// setup.py's own tuning flags last, in the order the model named them: they
+	// are passed on unchanged and setup.py validates each value.
+	for _, pair := range cfg.passthrough {
+		if pair[1] == "" {
+			args = append(args, pair[0])
+		} else {
+			args = append(args, pair[0], pair[1])
+		}
+	}
 	return args, nil
 }
 

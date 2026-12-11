@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- PolyStrata's own tuning flags reach `setup.py` from a model's options: `warm_start`, `draft_vocab`, `kv_streaming`, `low_ram`, `resident_budget_gib`, `gpus`, `gpu_roles`, `layer_split`, `replicas`, `replica_profile`, `no_remote_expert_opt`, `experimental_speed_projection` and the six `basinkv_*` knobs. The backend passes them unchanged and `setup.py` validates each value, so a flag PolyStrata does not offer for the model it started is dropped there with its own warning.
+
 ### Changed
 
 - The image builds on PolyStrata 0.2.20-poly.13. `--kv nvfp4` is accepted for Qwen4 without a local patch: the release takes it in `setup.py` and gates it on an NVIDIA card from Ampere on. The engine adds `--dmtp` and multi-segment `--batch` windows.

@@ -75,6 +75,33 @@ A picture encoder placed in that folder is found without further configuration w
 | `python` | the interpreter, when it is not the bundled one |
 | `model_path` | the model folder, when `parameters.model` does not name it |
 
+### PolyStrata's own tuning flags
+
+These reach `setup.py` unchanged: it validates each value and decides whether the model it started can use it. Write the option with underscores, as below.
+
+| Option | setup.py flag |
+| --- | --- |
+| `warm_start` | `--warm-start [FILE]`: `on` for the bare switch, or a saved request file |
+| `draft_vocab` | `--draft-vocab`: `cjk`, `en`, `cyrillic`, `fr`, `latin` or `arabic` |
+| `kv_streaming` | `--kv-streaming`: `auto`, `on` or `off` |
+| `low_ram` | `--low-ram`: `auto`, `on`, `off`, `resident` or `mmap` |
+| `resident_budget_gib` | `--resident-budget-gib`: GiB of experts kept in RAM |
+| `gpus` | `--gpus`: the cards sharing one model, such as `0,1` or `all` |
+| `gpu_roles` | `--gpu-roles`: `1=main,0=helper` |
+| `layer_split` | `--layer-split`: where each later card's layers start |
+| `replicas` | `--replicas`: independent engines, one per group of cards |
+| `replica_profile` | `--replica-profile`: one engine per card behind the server |
+| `no_remote_expert_opt` | `--no-remote-expert-opt` |
+| `experimental_speed_projection` | `--experimental-speed-projection`: `on`, `off` or a GGUF path |
+| `basinkv_resident` | `--basinkv-resident`: BasinKV hot-slab budget in tokens |
+| `basinkv_cap` | `--basinkv-cap`: cold blocks admitted per head per step |
+| `basinkv_index` | `--basinkv-index`: `quest` or `sphere` |
+| `basinkv_kv_quant` | `--basinkv-kv-quant`: `int8` or `wht_int4` |
+| `basinkv_alpha` | `--basinkv-alpha`: Quest shrunk-box radius weight |
+| `basinkv_beta` | `--basinkv-beta`: SphereIndex subspace radius weight |
+
+A flag PolyStrata does not offer for the model it started is dropped there with its own warning, not here.
+
 `family` and `size` are optional: leave them out and the GGUF header decides. Set them and PolyStrata checks the pair against that header, stopping with a clear message when they disagree.
 
 ### LocalAI fields this backend reads

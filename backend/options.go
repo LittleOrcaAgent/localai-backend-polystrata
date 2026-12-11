@@ -50,6 +50,10 @@ type config struct {
 	apiKey string
 	// dataDir holds PolyStrata's models and run configs.
 	dataDir string
+	// passthrough holds setup.py's own tuning flags the model named, as
+	// ("--flag", "value") pairs in the order they are appended. This backend
+	// does not interpret them: setup.py validates each one.
+	passthrough [][2]string
 	// ctxSize is what LocalAI asked for; setup.py's --context wins when set.
 	ctxSize int
 	// readyTimeout bounds how long LoadModel waits for /health.
@@ -180,6 +184,49 @@ func intOption(options []string, keys ...string) int {
 	return 0
 }
 
+// tuningOptions are setup.py's own tuning flags, which this backend passes on
+// unchanged instead of interpreting: a model names one and setup.py validates
+// the value. The option is written with underscores, the flag with dashes.
+var tuningOptions = []string{
+	"draft-vocab", "kv-streaming", "resident-budget-gib", "low-ram",
+	"gpus", "gpu-roles", "layer-split", "replicas",
+	"experimental-speed-projection",
+	"basinkv-resident", "basinkv-cap", "basinkv-index", "basinkv-kv-quant",
+	"basinkv-alpha", "basinkv-beta",
+}
+
+// tuningFlags are the tuning options that take no value: naming one turns it on.
+var tuningFlags = []string{"replica-profile", "no-remote-expert-opt"}
+
+// warmStartOption is the one tuning flag with an optional value: "on" asks for
+// the bare switch, anything else is the file setup.py takes.
+const warmStartOption = "warm-start"
+
+// tuningPassthrough reads the tuning flags the model named. A value written for
+// a flag that takes none is left to setup.py to refuse, so a typo shows up as
+// setup.py's own error instead of being dropped here.
+func tuningPassthrough(options []string) [][2]string {
+	out := make([][2]string, 0, len(tuningOptions)+len(tuningFlags)+1)
+	if v := optionValue(options, strings.ReplaceAll(warmStartOption, "-", "_")); v != "" {
+		if b, ok := parseBool(v); ok && b {
+			out = append(out, [2]string{"--" + warmStartOption, ""})
+		} else {
+			out = append(out, [2]string{"--" + warmStartOption, v})
+		}
+	}
+	for _, name := range tuningOptions {
+		if v := optionValue(options, strings.ReplaceAll(name, "-", "_")); v != "" {
+			out = append(out, [2]string{"--" + name, v})
+		}
+	}
+	for _, name := range tuningFlags {
+		if boolOption(options, strings.ReplaceAll(name, "-", "_")) {
+			out = append(out, [2]string{"--" + name, ""})
+		}
+	}
+	return out
+}
+
 // loadConfig reads a LocalAI ModelOptions into a config. The model's options
 // carry the PolyStrata settings; the model field carries the files.
 func loadConfig(opts *pb.ModelOptions) (*config, error) {
@@ -208,6 +255,7 @@ func loadConfig(opts *pb.ModelOptions) (*config, error) {
 		drafter:      strings.ToLower(optionValue(options, "drafter")),
 		parallel:     intOption(options, "parallel"),
 		mmproj:       strings.TrimSpace(opts.GetMMProj()),
+		passthrough:  tuningPassthrough(options),
 	}
 	if c.modelDir == "" {
 		// LocalAI's own fields name the files when the options do not.

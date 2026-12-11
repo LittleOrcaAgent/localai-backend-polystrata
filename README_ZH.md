@@ -75,6 +75,33 @@ template:
 | `python` | 解释器，不用自带那个时用 |
 | `model_path` | 模型目录，`parameters.model` 没指定时用 |
 
+### PolyStrata 自己的调优参数
+
+下面这些原样交给 `setup.py`：值由它校验，能不能用由它按实际起的模型判断。option 一律写下划线。
+
+| option | 对应的 setup.py 参数 |
+| --- | --- |
+| `warm_start` | `--warm-start [FILE]`：写 `on` 就是裸开关，也可以给一个已保存的请求文件 |
+| `draft_vocab` | `--draft-vocab`：`cjk`、`en`、`cyrillic`、`fr`、`latin` 或 `arabic` |
+| `kv_streaming` | `--kv-streaming`：`auto`、`on` 或 `off` |
+| `low_ram` | `--low-ram`：`auto`、`on`、`off`、`resident` 或 `mmap` |
+| `resident_budget_gib` | `--resident-budget-gib`：常驻内存的专家 GiB 数 |
+| `gpus` | `--gpus`：共用一个模型的几张卡，如 `0,1` 或 `all` |
+| `gpu_roles` | `--gpu-roles`：`1=main,0=helper` |
+| `layer_split` | `--layer-split`：后面每张卡从第几层开始 |
+| `replicas` | `--replicas`：独立引擎数，每组分一张（组）卡 |
+| `replica_profile` | `--replica-profile`：一张卡一个引擎放在服务后面 |
+| `no_remote_expert_opt` | `--no-remote-expert-opt` |
+| `experimental_speed_projection` | `--experimental-speed-projection`：`on`、`off` 或 GGUF 路径 |
+| `basinkv_resident` | `--basinkv-resident`：BasinKV 显存热区预算（token） |
+| `basinkv_cap` | `--basinkv-cap`：每头每步最多接入的冷块数 |
+| `basinkv_index` | `--basinkv-index`：`quest` 或 `sphere` |
+| `basinkv_kv_quant` | `--basinkv-kv-quant`：`int8` 或 `wht_int4` |
+| `basinkv_alpha` | `--basinkv-alpha`：Quest 收缩盒半径权重 |
+| `basinkv_beta` | `--basinkv-beta`：SphereIndex 子空间半径权重 |
+
+某个参数对它起的这个模型不适用时，由 PolyStrata 自己丢掉并给提示，本后端不替它判断。
+
 `family` 与 `size` 可以不写：不写就由 GGUF 头部决定。写了 PolyStrata 会拿这对值去核对头部，对不上就明确报错停下。
 
 ### 本后端读取的 LocalAI 字段
