@@ -233,13 +233,20 @@ func TestImageSourcesAreLeftAlone(t *testing.T) {
 		"data:image/jpeg;base64,AAAA":   "data:image/jpeg;base64,AAAA",
 		"https://example.invalid/x.png": "https://example.invalid/x.png",
 		"http://example.invalid/x.png":  "http://example.invalid/x.png",
-		"/models/inkling/x.png":         "/models/inkling/x.png",
-		"./x.png":                       "./x.png",
 	}
 	for in, want := range cases {
 		if got := imageSource(in); got != want {
 			t.Fatalf("imageSource(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestJPEGBase64IsNotMistakenForAPath(t *testing.T) {
+	// JPEG base64 always starts "/9j/", which a path test read as an absolute
+	// path, so the picture reached PolyStrata unprefixed and it answered 400.
+	const jpeg = "/9j/4AAQSkZJRgABAQEAYABgAAD"
+	if got := imageSource(jpeg); got != "data:image/png;base64,"+jpeg {
+		t.Fatalf("a JPEG's bare base64 must get the data: prefix, got %q", got)
 	}
 }
 

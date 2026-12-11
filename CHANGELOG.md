@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A picture LocalAI hands over as bare base64 no longer depends on its first byte: JPEG payloads start with `/9j/`, which the old path test read as an absolute file path, so they reached PolyStrata unprefixed and it answered 400.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

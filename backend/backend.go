@@ -396,29 +396,18 @@ func imageParts(images []string) []map[string]any {
 	return out
 }
 
-// imageSource is what PolyStrata loads: a data: URL, an http(s) URL or a local
-// path as it is, and bare base64 as a data: URL. LocalAI strips the data:
-// prefix before handing the pictures over, and PolyStrata rejects bare base64,
-// so the prefix goes back on. The MIME type is ignored there, which reads the
-// file's own header instead.
+// imageSource is what PolyStrata loads: a data: URL or an http(s) URL as it is,
+// and anything else as bare base64 with the prefix back on. LocalAI strips the
+// data: prefix before handing the pictures over, and PolyStrata rejects bare
+// base64. A local path is not recognized on purpose: a base64 payload can start
+// with "/" (JPEG begins "/9j/"), so reading its shape as a path lost that image.
+// The MIME type is ignored there, which reads the bytes' own header instead.
 func imageSource(s string) string {
 	s = strings.TrimSpace(s)
 	if strings.HasPrefix(s, "data:") || strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") {
 		return s
 	}
-	if looksLikePath(s) {
-		return s
-	}
 	return "data:image/png;base64," + s
-}
-
-// looksLikePath tells a file path from bare base64, which carries no prefix.
-func looksLikePath(s string) bool {
-	if strings.HasPrefix(s, "/") || strings.HasPrefix(s, "./") ||
-		strings.HasPrefix(s, "../") || strings.HasPrefix(s, "~/") {
-		return true
-	}
-	return len(s) > 2 && s[1] == ':' && (s[2] == '\\' || s[2] == '/')
 }
 
 // attachImages puts the pictures on the last user message: LocalAI hands them
